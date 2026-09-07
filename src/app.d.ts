@@ -10,6 +10,16 @@ declare global {
 	}
 }
 
+// Vite serves these as static asset URLs (vendored from dictionary-en, see src/lib/editor/dictionaries)
+declare module '*.aff?url' {
+	const url: string;
+	export default url;
+}
+declare module '*.dic?url' {
+	const url: string;
+	export default url;
+}
+
 declare module '@auth/sveltekit' {
 	interface Session {
 		user?: {
@@ -21,4 +31,4 @@ declare module '@auth/sveltekit' {
 	}
 }
 
-export {};
+export { };

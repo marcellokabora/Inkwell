@@ -3,6 +3,7 @@
 	import { Editor } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import { Bold, Heading2, Italic, List, ListOrdered, LoaderCircle } from '@lucide/svelte';
+	import { SpellCheck, type SpellSuggestion } from '$lib/editor/spell-check';
 
 	let { content, onUpdate }: { content: string; onUpdate: (html: string) => void } = $props();
 
@@ -10,13 +11,18 @@
 	let editor = $state<Editor>();
 	// bump on every transaction so `editor.isActive(...)` reads below are re-evaluated on cursor moves too
 	let version = $state(0);
+	let suggestion = $state<SpellSuggestion | null>(null);
 
 	onMount(() => {
 		editor = new Editor({
 			element,
-			extensions: [StarterKit],
+			extensions: [StarterKit, SpellCheck.configure({ onSuggestion: (s) => (suggestion = s) })],
 			content: content || '<p></p>',
-			onUpdate: ({ editor }) => onUpdate(editor.getHTML()),
+			editorProps: { attributes: { spellcheck: 'true' } },
+			onUpdate: ({ editor }) => {
+				suggestion = null;
+				onUpdate(editor.getHTML());
+			},
 			onTransaction: () => {
 				version++;
 			}
@@ -24,6 +30,16 @@
 	});
 
 	onDestroy(() => editor?.destroy());
+
+	function applySuggestion(word: string) {
+		if (!suggestion) return;
+		editor
+			?.chain()
+			.focus()
+			.insertContentAt({ from: suggestion.from, to: suggestion.to }, word)
+			.run();
+		suggestion = null;
+	}
 </script>
 
 <div class="rounded-md border border-gray-200 bg-white">
@@ -91,6 +107,33 @@
 	</div>
 </div>
 
+{#if suggestion}
+	<div
+		class="fixed z-50 mt-1 min-w-32 rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+		style="left: {suggestion.left}px; top: {suggestion.top}px"
+	>
+		{#if suggestion.suggestions.length === 0}
+			<p class="px-3 py-1 text-sm text-gray-400">No suggestions</p>
+		{:else}
+			{#each suggestion.suggestions.slice(0, 5) as word (word)}
+				<button
+					type="button"
+					onclick={() => applySuggestion(word)}
+					class="block w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
+				>
+					{word}
+				</button>
+			{/each}
+		{/if}
+	</div>
+{/if}
+
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === 'Escape') suggestion = null;
+	}}
+/>
+
 <style>
 	div :global(.ProseMirror) {
 		min-height: 400px;
@@ -116,5 +159,9 @@
 	div :global(.ProseMirror ol) {
 		list-style: decimal;
 		padding-left: 1.5em;
+	}
+	div :global(.spellcheck-error) {
+		text-decoration: underline wavy #dc2626;
+		text-decoration-skip-ink: none;
 	}
 </style>
