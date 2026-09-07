@@ -21,6 +21,19 @@ export interface SpellCheckOptions {
     onSuggestion: (suggestion: SpellSuggestion | null) => void;
 }
 
+export interface SpellCheckStorage {
+    speller: Speller | null;
+}
+
+declare module '@tiptap/core' {
+    interface Commands<ReturnType> {
+        spellCheck: {
+            /** Marks `word` as correctly spelled everywhere in the document (and going forward). */
+            ignoreSpellingWord: (word: string) => ReturnType;
+        };
+    }
+}
+
 const spellCheckKey = new PluginKey<DecorationSet>('spellCheck');
 const WORD_PATTERN = /[A-Za-z']+/g;
 
@@ -48,19 +61,23 @@ function findMisspellings(doc: ProseMirrorNode, speller: Speller) {
     return DecorationSet.create(doc, decorations);
 }
 
-export const SpellCheck = Extension.create<SpellCheckOptions>({
+export const SpellCheck = Extension.create<SpellCheckOptions, SpellCheckStorage>({
     name: 'spellCheck',
 
     addOptions() {
         return { onSuggestion: () => { } };
     },
 
+    addStorage() {
+        return { speller: null };
+    },
+
     addProseMirrorPlugins() {
         const options = this.options;
-        let speller: Speller | null = null;
+        const storage = this.storage;
 
         loadSpeller().then((loaded) => {
-            speller = loaded;
+            storage.speller = loaded;
             // re-run the check once the dictionary is ready, since content may already exist
             const view = this.editor.view;
             view.dispatch(view.state.tr.setMeta(spellCheckKey, true));
@@ -72,9 +89,9 @@ export const SpellCheck = Extension.create<SpellCheckOptions>({
                 state: {
                     init: () => DecorationSet.empty,
                     apply(tr, old) {
-                        if (!speller) return DecorationSet.empty;
+                        if (!storage.speller) return DecorationSet.empty;
                         if (!tr.docChanged && !tr.getMeta(spellCheckKey)) return old.map(tr.mapping, tr.doc);
-                        return findMisspellings(tr.doc, speller);
+                        return findMisspellings(tr.doc, storage.speller);
                     }
                 },
                 props: {
@@ -83,7 +100,7 @@ export const SpellCheck = Extension.create<SpellCheckOptions>({
                     },
                     handleClick(view, pos) {
                         const found = spellCheckKey.getState(view.state)?.find(pos, pos) ?? [];
-                        if (!found.length || !speller) {
+                        if (!found.length || !storage.speller) {
                             options.onSuggestion(null);
                             return false;
                         }
@@ -94,7 +111,7 @@ export const SpellCheck = Extension.create<SpellCheckOptions>({
                             word,
                             from,
                             to,
-                            suggestions: speller.suggest(word),
+                            suggestions: storage.speller.suggest(word),
                             left: coords.left,
                             top: coords.bottom
                         });
@@ -104,5 +121,19 @@ export const SpellCheck = Extension.create<SpellCheckOptions>({
                 }
             })
         ];
+    },
+
+    addCommands() {
+        return {
+            ignoreSpellingWord:
+                (word: string) =>
+                    ({ editor }) => {
+                        if (!this.storage.speller) return false;
+                        this.storage.speller.add(word);
+                        const { view } = editor;
+                        view.dispatch(view.state.tr.setMeta(spellCheckKey, true));
+                        return true;
+                    }
+        };
     }
 });

@@ -40,6 +40,12 @@
 			.run();
 		suggestion = null;
 	}
+
+	function ignoreSuggestion() {
+		if (!suggestion) return;
+		editor?.chain().focus().ignoreSpellingWord(suggestion.word).run();
+		suggestion = null;
+	}
 </script>
 
 <div class="rounded-md border border-gray-200 bg-white">
@@ -125,6 +131,14 @@
 				</button>
 			{/each}
 		{/if}
+		<hr class="my-1 border-gray-200" />
+		<button
+			type="button"
+			onclick={ignoreSuggestion}
+			class="block w-full px-3 py-1 text-left text-sm text-gray-500 hover:bg-gray-100"
+		>
+			Ignore "{suggestion.word}"
+		</button>
 	</div>
 {/if}
 
